@@ -1,0 +1,20 @@
+<resources>
+    <string name="app_name">Kasir POS</string>
+    <string name="nav_pos">Kasir</string>
+    <string name="nav_products">Produk</string>
+    <string name="nav_logs">Riwayat</string>
+    <string name="nav_settings">Pengaturan</string>
+    <string name="cd_brand_banner">Ilustrasi aplikasi kasir</string>
+    <string name="cd_empty_cart">Keranjang kosong</string>
+    <string name="cd_scanner_torch">Nyalakan atau matikan lampu flash</string>
+    <string name="cd_scanner_pause">Jeda atau lanjutkan pemindaian</string>
+    <string name="cd_scanner_collapse">Tampilkan atau sembunyikan kamera</string>
+    <string name="cd_sync_now">Sinkronisasi data Google Sheets</string>
+    <string name="cd_clear_cart">Kosongkan keranjang</string>
+    <string name="cd_increase_qty">Tambah jumlah barang</string>
+    <string name="cd_decrease_qty">Kurangi jumlah barang</string>
+    <string name="cd_remove_item">Hapus barang dari keranjang</string>
+    <string name="cd_admin_locked">Identitas admin terkunci dan dikendalikan remote</string>
+    <string name="cd_print_receipt">Cetak struk thermal Bluetooth</string>
+    <string name="cd_back">Kembali</string>
+</resources>

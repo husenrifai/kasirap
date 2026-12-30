@@ -1,0 +1,6 @@
+{
+  "name": "Kasir POS",
+  "description": "Aplikasi kasir POS universal dengan nama toko kustom, scan QR/barcode kontinu, sinkronisasi Google Sheets via Apps Script, identitas admin terkunci, dan cetak struk thermal Bluetooth 58mm.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
