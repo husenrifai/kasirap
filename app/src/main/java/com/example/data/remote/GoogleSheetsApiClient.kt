@@ -79,11 +79,11 @@ class GoogleSheetsApiClient(
                     items.forEach { item ->
                         put(
                             JSONObject()
-                                .put("kode_qr", item.kodeQr)
-                                .put("nama", item.nama)
-                                .put("harga", item.harga)
+                                .put("kode_produk", item.kodeQr)
+                                .put("nama_produk", item.nama)
+                                .put("harga_jual_rp", item.harga)
                                 .put("satuan", item.satuan)
-                                .put("qty", item.qty)
+                                .put("stok", item.qty)
                                 .put("subtotal", item.subtotal),
                         )
                     }
