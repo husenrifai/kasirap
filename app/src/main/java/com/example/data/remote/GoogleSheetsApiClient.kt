@@ -188,6 +188,7 @@ class GoogleSheetsApiClient(
                 obj.optString("kode_produk").ifBlank {
                   obj.optString("kode_qr").ifBlank {
                     obj.optString("kode").ifBlank { obj.optString("barcode") }
+                  }
                 }
                 ).trim()
             val nama = obj.optString("nama_produk").ifBlank { obj.optString("name") }.trim()
