@@ -356,6 +356,7 @@ class PosViewModel(
 
     fun saveProduct(
         isEdit: Boolean,
+        oldKodeProduk: String?,
         kodeProduk: String,
         namaProduk: String,
         hargaJualRp: Long,
@@ -369,6 +370,7 @@ class PosViewModel(
             when (
                 val result = repository.saveProduct(
                     isEdit = isEdit,
+                    oldKodeProduk = oldKodeProduk,
                     kodeProduk = kodeProduk,
                     namaProduk = namaProduk,
                     hargaJualRp = hargaJualRp,

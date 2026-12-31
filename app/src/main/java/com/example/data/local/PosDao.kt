@@ -24,6 +24,17 @@ interface PosDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertProducts(products: List<ProductEntity>)
 
+    @Query("DELETE FROM products WHERE kodeQr = :kode")
+    suspend fun deleteProductByCode(kode: String)
+
+    @Transaction
+    suspend fun replaceProduct(oldKode: String, product: ProductEntity) {
+        if (oldKode.isNotBlank() && oldKode != product.kodeQr) {
+            deleteProductByCode(oldKode)
+        }
+        upsertProduct(product)
+    }
+
     @Query("DELETE FROM products")
     suspend fun clearProducts()
 

@@ -143,6 +143,7 @@ class GoogleSheetsApiClient(
         product: ProductEntity,
         deviceId: String,
         adminLabel: String,
+        oldKodeProduk: String? = null,
     ): PushResult = withContext(Dispatchers.IO) {
         try {
             val trimmed = baseUrl.trim()
@@ -162,6 +163,9 @@ class GoogleSheetsApiClient(
                 .put("admin", adminLabel)
                 .put("timestamp", CurrencyFormatter.formatIsoTimestamp(now))
                 .put("waktu_lokal", CurrencyFormatter.formatDateTime(now))
+            if (action == "ubah_produk" && !oldKodeProduk.isNullOrBlank()) {
+                payload.put("kode_produk_lama", oldKodeProduk.trim())
+            }
 
             val request = Request.Builder()
                 .url(trimmed)

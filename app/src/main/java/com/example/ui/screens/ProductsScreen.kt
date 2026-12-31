@@ -1,5 +1,9 @@
 package com.example.ui.screens
 
+import android.Manifest
+import android.content.pm.PackageManager
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -29,6 +33,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Sync
@@ -47,6 +52,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -56,13 +62,18 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.core.content.ContextCompat
 import com.example.data.local.ProductEntity
 import com.example.ui.PosUiState
+import com.example.ui.components.BarcodeScannerView
 import com.example.ui.theme.JetBrainsMono
 import com.example.util.CurrencyFormatter
 
@@ -74,6 +85,7 @@ fun ProductsScreen(
     onQuickAddToCart: (ProductEntity) -> Unit,
     onSaveProduct: (
         isEdit: Boolean,
+        oldKodeProduk: String?,
         kodeProduk: String,
         namaProduk: String,
         hargaJualRp: Long,
@@ -363,10 +375,11 @@ fun ProductsScreen(
                     showFormSheet = false
                     formError = null
                 },
-                onSubmit = { kode, nama, harga, satuan, stok ->
+                onSubmit = { oldKode, kode, nama, harga, satuan, stok ->
                     formError = null
                     onSaveProduct(
                         editingProduct != null,
+                        oldKode,
                         kode,
                         nama,
                         harga,
@@ -393,9 +406,11 @@ private fun ProductFormSheetContent(
     isSaving: Boolean,
     errorMessage: String?,
     onDismiss: () -> Unit,
-    onSubmit: (kode: String, nama: String, harga: Long, satuan: String, stok: Int) -> Unit,
+    onSubmit: (oldKode: String?, kode: String, nama: String, harga: Long, satuan: String, stok: Int) -> Unit,
 ) {
+    val context = LocalContext.current
     val isEdit = initialProduct != null
+    val oldKodeProduk = remember(initialProduct) { initialProduct?.kodeQr }
     val unitPresets = remember { listOf("pcs", "kg", "liter", "bks", "botol", "dus") }
 
     var kodeText by remember(initialProduct) { mutableStateOf(initialProduct?.kodeQr.orEmpty()) }
@@ -410,6 +425,27 @@ private fun ProductFormSheetContent(
         mutableStateOf(initialProduct?.stok?.toString() ?: "0")
     }
     var validationError by remember { mutableStateOf<String?>(null) }
+
+    var hasCameraPermission by remember {
+        mutableStateOf(
+            ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) ==
+                PackageManager.PERMISSION_GRANTED,
+        )
+    }
+    var showScannerDialog by remember { mutableStateOf(false) }
+    var scanPaused by remember { mutableStateOf(false) }
+    var scanCaptured by remember { mutableStateOf(false) }
+
+    val cameraPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        hasCameraPermission = granted
+        if (granted) {
+            scanCaptured = false
+            scanPaused = false
+            showScannerDialog = true
+        }
+    }
 
     val displayedError = validationError ?: errorMessage
 
@@ -454,14 +490,38 @@ private fun ProductFormSheetContent(
             },
             label = { Text("Kode Produk (kode_produk)") },
             placeholder = {
-                Text(if (isEdit) "" else "Opsional — kosongkan untuk auto-generate")
+                Text(
+                    if (isEdit) "Ketik atau scan kode produk"
+                    else "Opsional — kosongkan untuk auto-generate",
+                )
             },
-            supportingText = if (isEdit) {
-                { Text("Kode produk tidak dapat diubah saat mengedit data.") }
-            } else {
-                { Text("Dapat diisi kode QR/barcode barang atau dikosongkan.") }
+            supportingText = {
+                Text(
+                    if (isEdit) "Ketik manual atau tekan ikon kamera untuk scan QR/barcode baru."
+                    else "Dapat diisi manual, scan QR/barcode, atau dikosongkan.",
+                )
             },
-            readOnly = isEdit,
+            trailingIcon = {
+                IconButton(
+                    onClick = {
+                        if (hasCameraPermission) {
+                            scanCaptured = false
+                            scanPaused = false
+                            showScannerDialog = true
+                        } else {
+                            cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
+                        }
+                    },
+                    enabled = !isSaving,
+                    modifier = Modifier.testTag("product_form_scan_code_button"),
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.QrCodeScanner,
+                        contentDescription = "Scan barcode atau QR kode produk",
+                        tint = MaterialTheme.colorScheme.primary,
+                    )
+                }
+            },
             enabled = !isSaving,
             singleLine = true,
             shape = RoundedCornerShape(12.dp),
@@ -577,12 +637,18 @@ private fun ProductFormSheetContent(
                 onClick = onDismiss,
                 enabled = !isSaving,
                 shape = RoundedCornerShape(14.dp),
+                contentPadding = PaddingValues(horizontal = 12.dp),
                 modifier = Modifier
-                    .weight(0.8f)
+                    .weight(1f)
                     .height(52.dp)
                     .testTag("product_form_cancel_button"),
             ) {
-                Text("Batal")
+                Text(
+                    text = "Batal",
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
 
             Button(
@@ -600,12 +666,13 @@ private fun ProductFormSheetContent(
                         return@Button
                     }
                     validationError = null
-                    onSubmit(kodeText.trim(), cleanName, harga, satuan, stok)
+                    onSubmit(oldKodeProduk, kodeText.trim(), cleanName, harga, satuan, stok)
                 },
                 enabled = !isSaving,
                 shape = RoundedCornerShape(14.dp),
+                contentPadding = PaddingValues(horizontal = 12.dp),
                 modifier = Modifier
-                    .weight(1.2f)
+                    .weight(1f)
                     .height(52.dp)
                     .testTag("product_form_save_button"),
             ) {
@@ -616,15 +683,102 @@ private fun ProductFormSheetContent(
                         color = MaterialTheme.colorScheme.onPrimary,
                     )
                     Spacer(Modifier.width(8.dp))
-                    Text("Menyimpan...")
+                    Text(
+                        text = "Menyimpan...",
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 } else {
                     Icon(
                         imageVector = Icons.Filled.Save,
                         contentDescription = null,
                         modifier = Modifier.size(18.dp),
                     )
-                    Spacer(Modifier.width(8.dp))
-                    Text(if (isEdit) "Simpan Perubahan" else "Simpan Barang")
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        text = "Simpan",
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        }
+    }
+
+    if (showScannerDialog) {
+        Dialog(
+            onDismissRequest = { showScannerDialog = false },
+            properties = DialogProperties(usePlatformDefaultWidth = false),
+        ) {
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp),
+                shape = RoundedCornerShape(22.dp),
+                color = MaterialTheme.colorScheme.surface,
+                tonalElevation = 6.dp,
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Text(
+                            text = "Scan Kode Produk",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                        )
+                        IconButton(
+                            onClick = { showScannerDialog = false },
+                            modifier = Modifier.testTag("close_product_scanner_dialog"),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Close,
+                                contentDescription = "Tutup scanner",
+                            )
+                        }
+                    }
+
+                    BarcodeScannerView(
+                        hasCameraPermission = hasCameraPermission,
+                        isPaused = scanPaused,
+                        scanBanner = null,
+                        onTogglePause = { scanPaused = !scanPaused },
+                        onRequestPermission = {
+                            cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
+                        },
+                        onBarcodeDetected = { rawCode ->
+                            val clean = rawCode.trim()
+                            if (!scanCaptured && clean.isNotEmpty()) {
+                                scanCaptured = true
+                                kodeText = clean
+                                validationError = null
+                                showScannerDialog = false
+                            }
+                        },
+                        onAddUnknownCode = {},
+                    )
+
+                    Text(
+                        text = "Arahkan kamera ke barcode atau QR barang untuk mengisi kode otomatis.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.End,
+                    ) {
+                        TextButton(onClick = { showScannerDialog = false }) {
+                            Text("Batal")
+                        }
+                    }
                 }
             }
         }

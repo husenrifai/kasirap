@@ -80,6 +80,7 @@ class PosRepository(
 
     suspend fun saveProduct(
         isEdit: Boolean,
+        oldKodeProduk: String?,
         kodeProduk: String,
         namaProduk: String,
         hargaJualRp: Long,
@@ -100,9 +101,14 @@ class PosRepository(
         }
 
         val now = System.currentTimeMillis()
+        val cleanOldCode = oldKodeProduk?.trim()?.takeIf { it.isNotEmpty() }
         val finalCode = kodeProduk.trim().ifEmpty {
-            val suffix = (now % 1_000_000L).toString().padStart(6, '0')
-            "BRG-$suffix"
+            if (isEdit && cleanOldCode != null) {
+                cleanOldCode
+            } else {
+                val suffix = (now % 1_000_000L).toString().padStart(6, '0')
+                "BRG-$suffix"
+            }
         }
         val cleanSatuan = satuan.trim().ifEmpty { "pcs" }
         val product = ProductEntity(
@@ -121,10 +127,15 @@ class PosRepository(
             product = product,
             deviceId = settings.deviceId,
             adminLabel = settings.displayAdminIdentity,
+            oldKodeProduk = if (isEdit) cleanOldCode else null,
         )
 
         if (result is PushResult.Success) {
-            dao.upsertProduct(product)
+            if (isEdit && cleanOldCode != null && cleanOldCode != finalCode) {
+                dao.replaceProduct(cleanOldCode, product)
+            } else {
+                dao.upsertProduct(product)
+            }
         }
         return result
     }
