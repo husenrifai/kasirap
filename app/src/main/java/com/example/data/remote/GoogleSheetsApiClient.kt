@@ -83,7 +83,7 @@ class GoogleSheetsApiClient(
                                 .put("nama_produk", item.nama)
                                 .put("harga_jual_rp", item.harga)
                                 .put("satuan", item.satuan)
-                                .put("stok", item.qty)
+                                .put("qty", item.qty)
                                 .put("subtotal", item.subtotal),
                         )
                     }
@@ -185,14 +185,15 @@ class GoogleSheetsApiClient(
         for (i in 0 until array.length()) {
             val obj = array.optJSONObject(i) ?: continue
             val kode = (
-                obj.optString("kode_qr").ifBlank {
+                obj.optString("kode_produk").ifBlank {
+                  obj.optString("kode_qr").ifBlank {
                     obj.optString("kode").ifBlank { obj.optString("barcode") }
                 }
                 ).trim()
-            val nama = obj.optString("nama").ifBlank { obj.optString("name") }.trim()
+            val nama = obj.optString("nama_produk").ifBlank { obj.optString("name") }.trim()
             if (nama.isEmpty()) continue
             val finalKode = kode.ifEmpty { "SKU-${i + 1}-${nama.take(6).uppercase()}" }
-            val harga = obj.optDouble("harga", obj.optDouble("price", 0.0)).toLong().coerceAtLeast(0L)
+            val harga = obj.optDouble("harga_jual_rp", obj.optDouble("price", 0.0)).toLong().coerceAtLeast(0L)
             val satuan = obj.optString("satuan", obj.optString("unit", "pcs")).ifBlank { "pcs" }.trim()
             val stok = obj.optDouble("stok", obj.optDouble("stock", 0.0)).toInt()
             result.add(
