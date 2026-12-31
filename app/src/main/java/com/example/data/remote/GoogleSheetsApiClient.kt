@@ -79,9 +79,9 @@ class GoogleSheetsApiClient(
                     items.forEach { item ->
                         put(
                             JSONObject()
-                                .put("kode_produk", item.kodeQr)
-                                .put("nama_produk", item.nama)
-                                .put("harga_jual_rp", item.harga)
+                                .put("kode_qr", item.kodeQr)
+                                .put("nama", item.nama)
+                                .put("harga", item.harga)
                                 .put("satuan", item.satuan)
                                 .put("qty", item.qty)
                                 .put("subtotal", item.subtotal),
@@ -137,6 +137,68 @@ class GoogleSheetsApiClient(
             }
         }
 
+    suspend fun saveProduct(
+        baseUrl: String,
+        action: String,
+        product: ProductEntity,
+        deviceId: String,
+        adminLabel: String,
+    ): PushResult = withContext(Dispatchers.IO) {
+        try {
+            val trimmed = baseUrl.trim()
+            if (!isValidAppsScriptUrl(trimmed)) {
+                return@withContext PushResult.Failure("URL Apps Script belum dikonfigurasi.")
+            }
+
+            val now = System.currentTimeMillis()
+            val payload = JSONObject()
+                .put("action", action)
+                .put("kode_produk", product.kodeQr)
+                .put("nama_produk", product.nama)
+                .put("harga_jual_rp", product.harga)
+                .put("satuan", product.satuan)
+                .put("stok", product.stok)
+                .put("device_id", deviceId)
+                .put("admin", adminLabel)
+                .put("timestamp", CurrencyFormatter.formatIsoTimestamp(now))
+                .put("waktu_lokal", CurrencyFormatter.formatDateTime(now))
+
+            val request = Request.Builder()
+                .url(trimmed)
+                .post(payload.toString().toRequestBody(jsonMediaType))
+                .header("Content-Type", "application/json; charset=utf-8")
+                .build()
+
+            client.newCall(request).execute().use { response ->
+                val body = response.body?.string().orEmpty()
+                if (!response.isSuccessful) {
+                    return@withContext PushResult.Failure("HTTP ${response.code} saat menyimpan produk.")
+                }
+                if (body.trimStart().startsWith("<")) {
+                    return@withContext PushResult.Failure(
+                        "Deployment Apps Script belum publik ('Anyone').",
+                    )
+                }
+                val parsed = runCatching { JSONObject(body) }.getOrNull()
+                val status = parsed?.optString("status", "ok")?.lowercase()
+                if (status == "error" || status == "fail") {
+                    val errMsg = parsed.optString("message", "Ditolak server Apps Script.")
+                    return@withContext PushResult.Failure(errMsg)
+                }
+                val defaultMsg = if (action == "ubah_produk") {
+                    "Barang berhasil diperbarui"
+                } else {
+                    "Barang baru berhasil ditambahkan"
+                }
+                PushResult.Success(
+                    parsed?.optString("message")?.takeIf { it.isNotBlank() } ?: defaultMsg,
+                )
+            }
+        } catch (e: Exception) {
+            PushResult.Failure(e.localizedMessage ?: "Gagal terhubung ke internet.")
+        }
+    }
+
     internal fun parseSyncPayload(rawJson: String, deviceId: String): SyncPayload {
         val trimmed = rawJson.trim()
         val now = System.currentTimeMillis()
@@ -155,10 +217,10 @@ class GoogleSheetsApiClient(
             throw IOException(root.optString("message", "Apps Script mengembalikan error."))
         }
 
-        val productsArray = root.optJSONArray("produk")
+        val productsArray = root.optJSONArray("hasil")
+            ?: root.optJSONArray("produk")
             ?: root.optJSONArray("products")
             ?: root.optJSONArray("PRODUK")
-            ?: root.optJSONArray("hasil")
             ?: JSONArray()
         val products = parseProductsArray(productsArray, now)
 
@@ -186,15 +248,21 @@ class GoogleSheetsApiClient(
             val obj = array.optJSONObject(i) ?: continue
             val kode = (
                 obj.optString("kode_produk").ifBlank {
-                  obj.optString("kode_qr").ifBlank {
-                    obj.optString("kode").ifBlank { obj.optString("barcode") }
-                  }
+                    obj.optString("kode_qr").ifBlank {
+                        obj.optString("kode").ifBlank { obj.optString("barcode") }
+                    }
                 }
                 ).trim()
-            val nama = obj.optString("nama_produk").ifBlank { obj.optString("name") }.trim()
+            val nama = obj.optString("nama_produk").ifBlank {
+                obj.optString("nama").ifBlank { obj.optString("name") }
+            }.trim()
             if (nama.isEmpty()) continue
             val finalKode = kode.ifEmpty { "SKU-${i + 1}-${nama.take(6).uppercase()}" }
-            val harga = obj.optDouble("harga_jual_rp", obj.optDouble("price", 0.0)).toLong().coerceAtLeast(0L)
+            val harga = when {
+                obj.has("harga_jual_rp") -> obj.optDouble("harga_jual_rp", 0.0)
+                obj.has("harga") -> obj.optDouble("harga", 0.0)
+                else -> obj.optDouble("price", 0.0)
+            }.toLong().coerceAtLeast(0L)
             val satuan = obj.optString("satuan", obj.optString("unit", "pcs")).ifBlank { "pcs" }.trim()
             val stok = obj.optDouble("stok", obj.optDouble("stock", 0.0)).toInt()
             result.add(

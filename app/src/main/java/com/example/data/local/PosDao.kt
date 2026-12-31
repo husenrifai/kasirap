@@ -19,6 +19,9 @@ interface PosDao {
     suspend fun getProductCount(): Int
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertProduct(product: ProductEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertProducts(products: List<ProductEntity>)
 
     @Query("DELETE FROM products")

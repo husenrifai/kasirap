@@ -78,6 +78,57 @@ class PosRepository(
         )
     }
 
+    suspend fun saveProduct(
+        isEdit: Boolean,
+        kodeProduk: String,
+        namaProduk: String,
+        hargaJualRp: Long,
+        satuan: String,
+        stok: Int,
+    ): PushResult {
+        val settings = prefs.getSnapshot()
+        if (settings.appsScriptUrl.isBlank()) {
+            return PushResult.Failure("URL Google Apps Script belum diatur di menu Pengaturan.")
+        }
+
+        val cleanName = namaProduk.trim()
+        if (cleanName.isEmpty()) {
+            return PushResult.Failure("Nama produk wajib diisi.")
+        }
+        if (hargaJualRp <= 0L) {
+            return PushResult.Failure("Harga jual harus lebih dari 0.")
+        }
+
+        val now = System.currentTimeMillis()
+        val finalCode = kodeProduk.trim().ifEmpty {
+            val suffix = (now % 1_000_000L).toString().padStart(6, '0')
+            "BRG-$suffix"
+        }
+        val cleanSatuan = satuan.trim().ifEmpty { "pcs" }
+        val product = ProductEntity(
+            kodeQr = finalCode,
+            nama = cleanName,
+            harga = hargaJualRp,
+            satuan = cleanSatuan,
+            stok = stok.coerceAtLeast(0),
+            updatedAt = now,
+        )
+
+        val action = if (isEdit) "ubah_produk" else "tambah_produk"
+        val result = api.saveProduct(
+            baseUrl = settings.appsScriptUrl,
+            action = action,
+            product = product,
+            deviceId = settings.deviceId,
+            adminLabel = settings.displayAdminIdentity,
+        )
+
+        if (result is PushResult.Success) {
+            dao.upsertProduct(product)
+        }
+        return result
+    }
+
     suspend fun recordAndSendTransaction(
         items: List<CartItem>,
         total: Long,

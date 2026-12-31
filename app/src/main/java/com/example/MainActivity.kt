@@ -231,6 +231,7 @@ private fun NoorSembakoRoot(viewModel: PosViewModel) {
                                 viewModel.addProductToCart(product)
                                 viewModel.emitSnackbar("+1 ${product.nama} ditambahkan ke keranjang")
                             },
+                            onSaveProduct = viewModel::saveProduct,
                         )
 
                         AppTab.LOGS -> LogsScreen(

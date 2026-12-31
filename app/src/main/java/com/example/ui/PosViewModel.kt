@@ -51,6 +51,7 @@ data class PosUiState(
     val transactions: List<TransactionLogEntity> = emptyList(),
     val cart: List<CartItem> = emptyList(),
     val isSyncing: Boolean = false,
+    val isSavingProduct: Boolean = false,
     val isProcessingPayment: Boolean = false,
     val isPrinting: Boolean = false,
     val isDiscoveringPrinters: Boolean = false,
@@ -75,6 +76,7 @@ class PosViewModel(
 
     private val _cart = MutableStateFlow<List<CartItem>>(emptyList())
     private val _isSyncing = MutableStateFlow(false)
+    private val _isSavingProduct = MutableStateFlow(false)
     private val _isProcessingPayment = MutableStateFlow(false)
     private val _isPrinting = MutableStateFlow(false)
     private val _isDiscoveringPrinters = MutableStateFlow(false)
@@ -115,11 +117,11 @@ class PosViewModel(
     private val _transientState = combine(
         _cart,
         _isSyncing,
+        _isSavingProduct,
         _isProcessingPayment,
         _isPrinting,
-        _scanBanner,
-    ) { cart, syncing, paying, printing, banner ->
-        TransientTuple(cart, syncing, paying, printing, banner)
+    ) { cart, syncing, savingProduct, paying, printing ->
+        TransientTuple(cart, syncing, savingProduct, paying, printing)
     }
 
     private val _deviceState = combine(
@@ -132,7 +134,7 @@ class PosViewModel(
         DeviceTuple(discovering, printers, syncStatus, receipt, loaded)
     }
 
-    val uiState: StateFlow<PosUiState> = combine(
+    private val _coreCombined = combine(
         settingsState,
         productsState,
         transactionsState,
@@ -152,11 +154,11 @@ class PosViewModel(
             transactions = logs,
             cart = transient.cart,
             isSyncing = transient.isSyncing,
+            isSavingProduct = transient.isSavingProduct,
             isProcessingPayment = transient.isProcessingPayment,
             isPrinting = transient.isPrinting,
             isDiscoveringPrinters = device.discovering,
             discoveredPrinters = device.printers,
-            scanBanner = transient.scanBanner,
             lastSyncedStatus = device.syncStatus,
             activeReceipt = device.receipt,
             pendingCount = logs.count { it.syncStatus != "SYNCED" },
@@ -164,6 +166,13 @@ class PosViewModel(
             todayTxCount = todayLogs.size,
             prefsLoaded = device.prefsLoaded,
         )
+    }
+
+    val uiState: StateFlow<PosUiState> = combine(
+        _coreCombined,
+        _scanBanner,
+    ) { state, banner ->
+        state.copy(scanBanner = banner)
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.Eagerly,
@@ -342,6 +351,42 @@ class PosViewModel(
                 }
             }
             _isSyncing.value = false
+        }
+    }
+
+    fun saveProduct(
+        isEdit: Boolean,
+        kodeProduk: String,
+        namaProduk: String,
+        hargaJualRp: Long,
+        satuan: String,
+        stok: Int,
+        onResult: (success: Boolean, message: String) -> Unit,
+    ) {
+        if (_isSavingProduct.value) return
+        viewModelScope.launch {
+            _isSavingProduct.value = true
+            when (
+                val result = repository.saveProduct(
+                    isEdit = isEdit,
+                    kodeProduk = kodeProduk,
+                    namaProduk = namaProduk,
+                    hargaJualRp = hargaJualRp,
+                    satuan = satuan,
+                    stok = stok,
+                )
+            ) {
+                is PushResult.Success -> {
+                    emitSnackbar(result.message)
+                    onResult(true, result.message)
+                }
+
+                is PushResult.Failure -> {
+                    emitSnackbar(result.message)
+                    onResult(false, result.message)
+                }
+            }
+            _isSavingProduct.value = false
         }
     }
 
@@ -565,9 +610,9 @@ class PosViewModel(
     private data class TransientTuple(
         val cart: List<CartItem>,
         val isSyncing: Boolean,
+        val isSavingProduct: Boolean,
         val isProcessingPayment: Boolean,
         val isPrinting: Boolean,
-        val scanBanner: ScanBanner?,
     )
 
     private data class DeviceTuple(
