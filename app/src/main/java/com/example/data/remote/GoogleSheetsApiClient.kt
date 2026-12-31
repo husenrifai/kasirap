@@ -158,6 +158,7 @@ class GoogleSheetsApiClient(
         val productsArray = root.optJSONArray("produk")
             ?: root.optJSONArray("products")
             ?: root.optJSONArray("PRODUK")
+            ?: root.optJSONArray("hasil")
             ?: JSONArray()
         val products = parseProductsArray(productsArray, now)
 
